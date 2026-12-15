@@ -1,6 +1,7 @@
 package br.com.itsmemario.ecordel.security;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -30,7 +31,10 @@ public class CordelUser implements UserDetails {
 	private Long id;
 	private String username;
 	private String password;
+	private String name;
 	private boolean enabled = true;
+	@Column(name = "email_verified", nullable = false)
+	private boolean emailVerified = true;
 	
 	@ManyToMany(fetch= FetchType.EAGER)
 	@JoinTable(
@@ -43,9 +47,18 @@ public class CordelUser implements UserDetails {
 	CordelUser() {}
 
 	public CordelUser(String username, String password) {
-		super();
 		this.username = username;
 		this.password = password;
+		this.name = username;
+	}
+
+	public CordelUser(String username, String password, String name) {
+		this(username, password);
+		this.name = name;
+	}
+
+	public void addAuthority(CordelAuthority authority) {
+		authorities.add(authority);
 	}
 
 	@Override
@@ -78,7 +91,19 @@ public class CordelUser implements UserDetails {
 	}
 	@Override
 	public boolean isEnabled() {
-		return enabled;
+		return enabled && emailVerified;
+	}
+
+	public boolean isEmailVerified() {
+		return emailVerified;
+	}
+
+	public void setEmailVerified(boolean emailVerified) {
+		this.emailVerified = emailVerified;
+	}
+
+	public String getName() {
+		return name;
 	}
 
     public List<String> getAuthorityNames(){

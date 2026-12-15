@@ -28,6 +28,56 @@ paths:
           description: Unauthorized
       tags:
         - Authentication
+  /users:
+    post:
+      summary: Register a pending user and send an email verification
+      operationId: registerUser
+      requestBody:
+        $ref: '#/components/requestBodies/registration'
+      responses:
+        202:
+          description: Request accepted. The response does not disclose whether the email is already registered.
+        400:
+          description: Invalid registration data
+        503:
+          description: Email delivery failed
+      tags:
+        - User
+  /email-verifications:
+    post:
+      summary: Request or resend email verification
+      operationId: requestEmailVerification
+      requestBody:
+        $ref: '#/components/requestBodies/emailVerification'
+      responses:
+        202:
+          description: Request accepted. The response does not disclose whether a pending account exists.
+        400:
+          description: Invalid email address
+        503:
+          description: Email delivery failed
+      tags:
+        - User
+  /email-verifications/{verificationId}:
+    put:
+      summary: Confirm a user's email address
+      operationId: confirmEmailVerification
+      parameters:
+        - name: verificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        $ref: '#/components/requestBodies/confirmEmailVerification'
+      responses:
+        204:
+          description: Email address confirmed
+        400:
+          description: Invalid, expired, or already used verification
+      tags:
+        - User
   /authors:
     get:
       summary: "Get authors"
@@ -330,6 +380,21 @@ components:
                 type: string
               password:
                 type: string
+    registration:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Registration'
+    emailVerification:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EmailVerificationRequest'
+    confirmEmailVerification:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConfirmEmailVerificationRequest'
     xilogravura:
       content:
         multipart/form-data:
@@ -480,6 +545,42 @@ components:
           type: string
         expiresAt:
           type: integer
+    Registration:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+    EmailVerificationRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    ConfirmEmailVerificationRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          maxLength: 128
   securitySchemes:
     bearerAuth:
       type: http

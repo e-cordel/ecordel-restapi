@@ -17,6 +17,8 @@
 
 package br.com.itsmemario.ecordel.exception;
 
+import br.com.itsmemario.ecordel.security.EmailDeliveryException;
+import br.com.itsmemario.ecordel.security.InvalidEmailVerificationException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -52,6 +54,24 @@ public class DefaultExceptionHandler {
   @ExceptionHandler(BadRequestException.class)
   public ResponseEntity<FormError> handleBadRequest(BadRequestException ex) {
     return ResponseEntity.badRequest().body(ex.getError());
+  }
+
+  @ExceptionHandler(InvalidEmailVerificationException.class)
+  public ResponseEntity<Void> handleInvalidEmailVerification(
+      InvalidEmailVerificationException exception
+  ) {
+    return ResponseEntity.badRequest().build();
+  }
+
+  @ExceptionHandler(EmailDeliveryException.class)
+  public ResponseEntity<Void> handleEmailDeliveryFailure(EmailDeliveryException exception) {
+    log.error(
+        "Registration email delivery failed: {}",
+        exception.getCause() == null
+            ? "unknown error"
+            : exception.getCause().getClass().getSimpleName()
+    );
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
   }
 
   @ExceptionHandler(RequestNotPermitted.class)

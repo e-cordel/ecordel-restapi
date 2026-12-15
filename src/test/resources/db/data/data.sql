@@ -43,11 +43,29 @@ values ('Title 09', 3, 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.
 insert into cordel (title, author_id, content, xilogravura_url, description)
 values ('Title 10', 1, 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed turpis nisi, mollis vitae odio ac, dignissim gravida nunc. Nam ac bibendum lectus. Nulla id fermentum eros, sed ornare risus. Pellentesque faucibus dui et luctus efficitur.', 'https://i.pinimg.com/originals/25/9d/47/259d47304bf26a4678cb039b8d8ce7f9.jpg', 'Cordel descrition');
 
-insert into cordel_authority(authority) values ('ADMIN');
-insert into cordel_authority(authority) values ('USER');
-insert into cordel_authority(authority) values ('AUTHOR');
-insert into cordel_authority(authority) values ('EDITOR');
+insert into cordel_authority(authority)
+select 'ADMIN'
+where not exists (select 1 from cordel_authority where authority = 'ADMIN');
+insert into cordel_authority(authority)
+select 'USER'
+where not exists (select 1 from cordel_authority where authority = 'USER');
+insert into cordel_authority(authority)
+select 'AUTHOR'
+where not exists (select 1 from cordel_authority where authority = 'AUTHOR');
+insert into cordel_authority(authority)
+select 'EDITOR'
+where not exists (select 1 from cordel_authority where authority = 'EDITOR');
 
-insert into cordel_user (username, password, enabled) values ('admin','$2a$10$a1U/XuTEv1zrHOKStAEO6OUrIvVvQJLrLOUffqzCuD1Z6Thac1yBC',true);
+insert into cordel_user (username, password, enabled, name)
+values ('admin','$2a$10$a1U/XuTEv1zrHOKStAEO6OUrIvVvQJLrLOUffqzCuD1Z6Thac1yBC',true,'Administrator');
 
-insert into user_authority (user_id, authority_id) values (1,1);
+insert into user_authority (user_id, authority_id)
+select u.id, a.id
+from cordel_user u, cordel_authority a
+where u.username = 'admin'
+  and a.authority = 'ADMIN'
+  and not exists (
+      select 1
+      from user_authority ua
+      where ua.user_id = u.id and ua.authority_id = a.id
+  );

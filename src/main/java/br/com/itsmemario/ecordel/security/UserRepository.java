@@ -24,5 +24,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<CordelUser, Long> {
 
   Optional<CordelUser> findByUsername(String username);
+  Optional<CordelUser> findByUsernameIgnoreCase(String username);
 
 }

@@ -22,3 +22,10 @@ services:
     environment:
       PGADMIN_DEFAULT_PASSWORD: postgres
       PGADMIN_DEFAULT_EMAIL: test@ecordel.com.br
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: always
+    ports:
+      - "1025:1025"
+      - "8025:8025"
