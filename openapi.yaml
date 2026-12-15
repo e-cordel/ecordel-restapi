@@ -36,11 +36,11 @@ paths:
         $ref: '#/components/requestBodies/registration'
       responses:
         202:
-          description: Request accepted. The response does not disclose whether the email is already registered.
+          description: Registration accepted.
+        409:
+          description: A user is already registered with this email address.
         400:
           description: Invalid registration data
-        503:
-          description: Email delivery failed
       tags:
         - User
   /email-verifications:
@@ -54,8 +54,6 @@ paths:
           description: Request accepted. The response does not disclose whether a pending account exists.
         400:
           description: Invalid email address
-        503:
-          description: Email delivery failed
       tags:
         - User
   /email-verifications/{verificationId}:

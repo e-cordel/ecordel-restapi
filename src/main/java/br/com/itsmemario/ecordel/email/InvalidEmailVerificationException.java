@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.email;
 
 public class InvalidEmailVerificationException extends RuntimeException {
 

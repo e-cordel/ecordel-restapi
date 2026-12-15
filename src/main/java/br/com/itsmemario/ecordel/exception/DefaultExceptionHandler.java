@@ -17,8 +17,6 @@
 
 package br.com.itsmemario.ecordel.exception;
 
-import br.com.itsmemario.ecordel.security.EmailDeliveryException;
-import br.com.itsmemario.ecordel.security.InvalidEmailVerificationException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -32,6 +30,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
+import br.com.itsmemario.ecordel.email.InvalidEmailVerificationException;
 
 @Slf4j
 @RestControllerAdvice
@@ -56,22 +57,18 @@ public class DefaultExceptionHandler {
     return ResponseEntity.badRequest().body(ex.getError());
   }
 
+  @ExceptionHandler(EmailAlreadyRegisteredException.class)
+  public ResponseEntity<Void> handleEmailAlreadyRegistered(
+      EmailAlreadyRegisteredException exception
+  ) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).build();
+  }
+
   @ExceptionHandler(InvalidEmailVerificationException.class)
   public ResponseEntity<Void> handleInvalidEmailVerification(
       InvalidEmailVerificationException exception
   ) {
     return ResponseEntity.badRequest().build();
-  }
-
-  @ExceptionHandler(EmailDeliveryException.class)
-  public ResponseEntity<Void> handleEmailDeliveryFailure(EmailDeliveryException exception) {
-    log.error(
-        "Registration email delivery failed: {}",
-        exception.getCause() == null
-            ? "unknown error"
-            : exception.getCause().getClass().getSimpleName()
-    );
-    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
   }
 
   @ExceptionHandler(RequestNotPermitted.class)

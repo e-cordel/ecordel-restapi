@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -12,12 +12,19 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.MailException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
+import br.com.itsmemario.ecordel.email.EmailVerification;
+import br.com.itsmemario.ecordel.email.EmailVerificationRepository;
+import br.com.itsmemario.ecordel.email.InvalidEmailVerificationException;
+import br.com.itsmemario.ecordel.email.VerificationEmailRequestedEvent;
+import br.com.itsmemario.ecordel.security.CordelAuthority;
+import br.com.itsmemario.ecordel.security.CordelAuthorityRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -29,7 +36,7 @@ public class UserRegistrationService {
   private final CordelAuthorityRepository authorityRepository;
   private final EmailVerificationRepository verificationRepository;
   private final PasswordEncoder passwordEncoder;
-  private final JavaMailSender mailSender;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Value("${registration.frontend-url}")
   private String frontendUrl;
@@ -43,12 +50,8 @@ public class UserRegistrationService {
   @Transactional
   public void register(RegistrationRequest request) {
     String email = normalizeEmail(request.getEmail());
-    var existingUser = userRepository.findByUsernameIgnoreCase(email);
-    if (existingUser.isPresent()) {
-      if (!existingUser.get().isEmailVerified()) {
-        issueVerification(existingUser.get());
-      }
-      return;
+    if (userRepository.findByUsernameIgnoreCase(email).isPresent()) {
+      throw new EmailAlreadyRegisteredException();
     }
 
     CordelAuthority commonUser = authorityRepository.findByAuthority(CordelAuthority.COMMON_USER)
@@ -58,7 +61,6 @@ public class UserRegistrationService {
         passwordEncoder.encode(request.getPassword()),
         request.getName().trim()
     );
-    user.setEmailVerified(false);
     user.addAuthority(commonUser);
     userRepository.saveAndFlush(user);
     issueVerification(user);
@@ -97,7 +99,7 @@ public class UserRegistrationService {
     String token = createToken();
     String tokenHash = hashToken(token);
     Instant expiresAt = Instant.now().plus(verificationTokenTtl);
-    EmailVerification verification = verificationRepository.findByUser_Id(user.getId())
+    EmailVerification verification = verificationRepository.findByUserId(user.getId())
         .map(existing -> {
           existing.renew(tokenHash, expiresAt);
           return existing;
@@ -113,11 +115,7 @@ public class UserRegistrationService {
         + "Confirme seu endereço de e-mail acessando o link abaixo:\n"
         + buildVerificationLink(verification.getId(), token) + "\n\n"
         + "Este link tem validade limitada. Se você não solicitou o cadastro, ignore esta mensagem.");
-    try {
-      mailSender.send(message);
-    } catch (MailException exception) {
-      throw new EmailDeliveryException(exception);
-    }
+    eventPublisher.publishEvent(new VerificationEmailRequestedEvent(message));
   }
 
   private String buildVerificationLink(UUID verificationId, String token) {
