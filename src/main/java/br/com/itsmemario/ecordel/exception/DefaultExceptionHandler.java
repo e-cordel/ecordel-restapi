@@ -31,6 +31,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
+import br.com.itsmemario.ecordel.email.InvalidEmailVerificationException;
+
 @Slf4j
 @RestControllerAdvice
 @AllArgsConstructor
@@ -52,6 +55,20 @@ public class DefaultExceptionHandler {
   @ExceptionHandler(BadRequestException.class)
   public ResponseEntity<FormError> handleBadRequest(BadRequestException ex) {
     return ResponseEntity.badRequest().body(ex.getError());
+  }
+
+  @ExceptionHandler(EmailAlreadyRegisteredException.class)
+  public ResponseEntity<Void> handleEmailAlreadyRegistered(
+      EmailAlreadyRegisteredException exception
+  ) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).build();
+  }
+
+  @ExceptionHandler(InvalidEmailVerificationException.class)
+  public ResponseEntity<Void> handleInvalidEmailVerification(
+      InvalidEmailVerificationException exception
+  ) {
+    return ResponseEntity.badRequest().build();
   }
 
   @ExceptionHandler(RequestNotPermitted.class)

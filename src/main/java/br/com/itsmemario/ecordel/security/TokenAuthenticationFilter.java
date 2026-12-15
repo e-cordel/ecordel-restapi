@@ -29,6 +29,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import br.com.itsmemario.ecordel.user.CordelUser;
+
 public class TokenAuthenticationFilter extends OncePerRequestFilter {
 
   private final Logger tokenAuthLogger = LoggerFactory.getLogger(TokenAuthenticationFilter.class);

@@ -18,6 +18,8 @@
 package br.com.itsmemario.ecordel.security;
 
 import br.com.itsmemario.ecordel.security.jwt.JwtTokenService;
+import br.com.itsmemario.ecordel.user.CordelUser;
+import br.com.itsmemario.ecordel.user.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;

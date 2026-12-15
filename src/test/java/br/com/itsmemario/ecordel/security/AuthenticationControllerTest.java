@@ -18,26 +18,63 @@
 package br.com.itsmemario.ecordel.security;
 
 import br.com.itsmemario.ecordel.AbstractIntegrationTest;
+import br.com.itsmemario.ecordel.email.ConfirmEmailVerificationRequest;
+import br.com.itsmemario.ecordel.email.EmailVerificationRepository;
 import br.com.itsmemario.ecordel.security.jwt.JwtTokenService;
+import br.com.itsmemario.ecordel.user.CordelUser;
+import br.com.itsmemario.ecordel.user.RegistrationRequest;
+import br.com.itsmemario.ecordel.user.UserRepository;
+
+import java.time.Duration;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.jdbc.Sql;
 
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 class AuthenticationControllerTest extends AbstractIntegrationTest {
+
+    private static final Pattern VERIFICATION_LINK_PATTERN =
+            Pattern.compile("verificationId=([0-9a-f-]+)&token=([A-Za-z0-9_-]+)");
 
     @Autowired
     UserRepository repository;
 
     @Autowired
+    EmailVerificationRepository verificationRepository;
+
+    @Autowired
     JwtTokenService tokenService;
+
+    @MockitoBean
+    org.springframework.mail.javamail.JavaMailSender mailSender;
+
+    @BeforeEach
+    void resetMailSender() {
+        clearInvocations(mailSender);
+    }
 
     @AfterEach
     void tearDown() {
+        verificationRepository.deleteAll();
         repository.deleteAll();
     }
 
@@ -46,6 +83,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         var test = "test";
         var pass = new BCryptPasswordEncoder().encode(test);
         var cordelUser = new CordelUser(test,pass);
+        cordelUser.setEmailVerified(true);
         repository.save(cordelUser);
 
         var url = apiUrl("/auth");
@@ -60,5 +98,108 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         var url = apiUrl("/auth");
         ResponseEntity<TokenDto> response = restTemplate.postForEntity(url, new LoginData("", ""), TokenDto.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @Sql(
+            scripts = "classpath:db/data/add-users.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:db/data/clean-user-authorities.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void registrationRequiresEmailVerificationBeforeLoginAndGrantsOnlyCommonUser() {
+        RegistrationRequest request = new RegistrationRequest();
+        request.setName("New Reader");
+        request.setEmail("  Reader@Example.com ");
+        request.setPassword("secure-password");
+
+        ResponseEntity<Void> registration = restTemplate.postForEntity(
+                apiUrl("/users"),
+                request,
+                Void.class
+        );
+
+        assertThat(registration.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        CordelUser user = repository.findByUsername("reader@example.com").orElseThrow();
+        assertThat(user.getName()).isEqualTo("New Reader");
+        assertThat(user.isEmailVerified()).isFalse();
+        assertThat(user.getAuthorityNames()).containsExactly(CordelAuthority.COMMON_USER);
+        assertThat(login(user.getUsername(), request.getPassword())).isNull();
+
+        org.mockito.ArgumentCaptor<SimpleMailMessage> mailCaptor =
+                org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> verify(mailSender).send(mailCaptor.capture()));
+        Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(mailCaptor.getValue().getText());
+        assertThat(matcher.find()).isTrue();
+        UUID verificationId = UUID.fromString(matcher.group(1));
+        String token = matcher.group(2);
+
+        ConfirmEmailVerificationRequest confirmation = new ConfirmEmailVerificationRequest();
+        confirmation.setToken(token);
+        ResponseEntity<Void> verified = restTemplate.exchange(
+                apiUrl("/email-verifications/" + verificationId),
+                HttpMethod.PUT,
+                new HttpEntity<>(confirmation),
+                Void.class
+        );
+
+        assertThat(verified.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(repository.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
+        TokenDto tokenDto = login(user.getUsername(), request.getPassword());
+        assertThat(tokenDto).isNotNull();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(tokenDto.token());
+        ResponseEntity<Void> cordelCreation = restTemplate.exchange(
+                apiUrl("/cordels"),
+                HttpMethod.POST,
+                new HttpEntity<>("{}", headers),
+                Void.class
+        );
+        assertThat(cordelCreation.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<Void> cordelUpdate = restTemplate.exchange(
+                apiUrl("/cordels/1"),
+                HttpMethod.PUT,
+                new HttpEntity<>("{}", headers),
+                Void.class
+        );
+        assertThat(cordelUpdate.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<Void> replay = restTemplate.exchange(
+                apiUrl("/email-verifications/" + verificationId),
+                HttpMethod.PUT,
+                new HttpEntity<>(confirmation),
+                Void.class
+        );
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @Sql(
+            scripts = "classpath:db/data/add-users.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:db/data/clean-user-authorities.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void duplicateRegistrationReturnsConflictWithoutResendingVerification() {
+        RegistrationRequest request = new RegistrationRequest();
+        request.setName("Reader");
+        request.setEmail("reader@example.com");
+        request.setPassword("secure-password");
+
+        ResponseEntity<Void> first = restTemplate.postForEntity(apiUrl("/users"), request, Void.class);
+        ResponseEntity<Void> duplicate = restTemplate.postForEntity(apiUrl("/users"), request, Void.class);
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(repository.findAll().stream()
+                .filter(user -> user.getUsername().equals("reader@example.com"))).hasSize(1);
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> verify(mailSender).send(any(SimpleMailMessage.class)));
+        verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
     }
 }

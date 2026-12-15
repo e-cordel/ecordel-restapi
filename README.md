@@ -49,6 +49,23 @@ static void main(String[] args) {
 }
 ```
 
+### Email verification configuration
+
+New accounts remain inactive until the confirmation link is used. Configure
+these environment variables for an SMTP service and the deployed frontend:
+
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`
+- `SMTP_AUTH` and `SMTP_STARTTLS` when required by the provider
+- `REGISTRATION_MAIL_FROM` for the sender address
+- `FRONTEND_URL` for the public frontend base URL used in confirmation links
+- `REGISTRATION_VERIFICATION_TOKEN_TTL` (defaults to `24h`)
+
+Local development defaults to an SMTP server at `localhost:1025` (for example,
+Mailpit). Start the local Mailpit service with `docker compose up -d mailpit` and
+view captured messages at <http://localhost:8025>. Set these variables in the
+local environment when using another mail service. Do not commit SMTP
+credentials.
+
 ### Cleaning DB
 
 All data volume is mapped to directory `tmp`. You can delete this folder to get rid of development data.

@@ -15,7 +15,7 @@
  *
  */
 
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -24,5 +24,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<CordelUser, Long> {
 
   Optional<CordelUser> findByUsername(String username);
+  Optional<CordelUser> findByUsernameIgnoreCase(String username);
 
 }
