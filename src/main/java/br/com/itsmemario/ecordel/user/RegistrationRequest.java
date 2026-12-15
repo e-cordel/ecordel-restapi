@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import java.nio.charset.StandardCharsets;
 import jakarta.validation.constraints.AssertTrue;

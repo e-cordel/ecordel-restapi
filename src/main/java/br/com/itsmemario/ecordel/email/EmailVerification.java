@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.email;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +9,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+
+import br.com.itsmemario.ecordel.user.CordelUser;
 import lombok.Getter;
 
 @Entity

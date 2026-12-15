@@ -17,6 +17,10 @@ Spring Boot REST API that serves cordel and frontend data for web and mobile cli
 - Production deployment target: Heroku.
 - Ensure environment variables and profile-specific settings match Heroku runtime expectations.
 
+## Logical Design
+- Whenver possible related classes should be in the same java package
+- Package by feature/domain is preferred
+
 ## Key Commands
 - Build: `mvn clean package`
 - Run tests: `mvn test`

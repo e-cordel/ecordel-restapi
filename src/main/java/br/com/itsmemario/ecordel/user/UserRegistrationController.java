@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
 
 @RestController
 @RequestMapping("/users")
@@ -26,6 +28,7 @@ public class UserRegistrationController {
       if (!registrationService.isRegistered(request.getEmail())) {
         throw exception;
       }
+      throw new EmailAlreadyRegisteredException();
     }
     return ResponseEntity.accepted().build();
   }

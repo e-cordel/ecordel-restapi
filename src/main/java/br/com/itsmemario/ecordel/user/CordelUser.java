@@ -1,4 +1,4 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Column;
@@ -13,6 +13,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
+
+import br.com.itsmemario.ecordel.security.CordelAuthority;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -34,7 +36,7 @@ public class CordelUser implements UserDetails {
 	private String name;
 	private boolean enabled = true;
 	@Column(name = "email_verified", nullable = false)
-	private boolean emailVerified = true;
+	private boolean emailVerified = false;
 	
 	@ManyToMany(fetch= FetchType.EAGER)
 	@JoinTable(

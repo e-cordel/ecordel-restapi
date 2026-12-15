@@ -1,5 +1,12 @@
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
+import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
+import br.com.itsmemario.ecordel.email.EmailVerification;
+import br.com.itsmemario.ecordel.email.EmailVerificationRepository;
+import br.com.itsmemario.ecordel.email.InvalidEmailVerificationException;
+import br.com.itsmemario.ecordel.email.VerificationEmailRequestedEvent;
+import br.com.itsmemario.ecordel.security.CordelAuthority;
+import br.com.itsmemario.ecordel.security.CordelAuthorityRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -13,8 +20,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -42,7 +49,7 @@ class UserRegistrationServiceTest {
   private PasswordEncoder passwordEncoder;
 
   @Mock
-  private JavaMailSender mailSender;
+  private ApplicationEventPublisher eventPublisher;
 
   @InjectMocks
   private UserRegistrationService registrationService;
@@ -78,6 +85,7 @@ class UserRegistrationServiceTest {
     assertThat(user.getUsername()).isEqualTo("reader@example.com");
     assertThat(user.getPassword()).isEqualTo("encoded-password");
     assertThat(user.getName()).isEqualTo("Reader");
+    assertThat(user.isEmailVerified()).isFalse();
     assertThat(user.isEnabled()).isFalse();
     assertThat(user.getAuthorityNames()).containsExactly(CordelAuthority.COMMON_USER);
 
@@ -85,11 +93,12 @@ class UserRegistrationServiceTest {
         ArgumentCaptor.forClass(EmailVerification.class);
     verify(verificationRepository).saveAndFlush(verificationCaptor.capture());
     EmailVerification verification = verificationCaptor.getValue();
-    ArgumentCaptor<SimpleMailMessage> mailCaptor =
-        ArgumentCaptor.forClass(SimpleMailMessage.class);
-    verify(mailSender).send(mailCaptor.capture());
+    ArgumentCaptor<VerificationEmailRequestedEvent> eventCaptor =
+        ArgumentCaptor.forClass(VerificationEmailRequestedEvent.class);
+    verify(eventPublisher).publishEvent(eventCaptor.capture());
+    SimpleMailMessage message = eventCaptor.getValue().message();
 
-    Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(mailCaptor.getValue().getText());
+    Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(message.getText());
     assertThat(matcher.find()).isTrue();
     UUID verificationId = UUID.fromString(matcher.group(1));
     String token = matcher.group(2);
@@ -110,7 +119,6 @@ class UserRegistrationServiceTest {
   void resendRenewsExistingVerificationWithoutInsertingAnotherRow() {
     CordelUser user = new CordelUser("reader@example.com", "encoded", "Reader");
     ReflectionTestUtils.setField(user, "id", 42L);
-    user.setEmailVerified(false);
     EmailVerification existing = new EmailVerification(
         UUID.randomUUID(),
         user,
@@ -119,22 +127,23 @@ class UserRegistrationServiceTest {
     );
     when(userRepository.findByUsernameIgnoreCase("reader@example.com"))
         .thenReturn(Optional.of(user));
-    when(verificationRepository.findByUser_Id(user.getId())).thenReturn(Optional.of(existing));
+    when(verificationRepository.findByUserId(user.getId())).thenReturn(Optional.of(existing));
 
     registrationService.resendVerification("Reader@Example.com");
 
     assertThat(existing.getTokenHash()).isNotEqualTo("old-token-hash");
     assertThat(existing.getExpiresAt()).isAfter(Instant.now().plus(Duration.ofHours(23)));
     assertThat(existing.isConsumed()).isFalse();
-    verify(verificationRepository).findByUser_Id(user.getId());
+    verify(verificationRepository).findByUserId(user.getId());
     verify(verificationRepository).saveAndFlush(existing);
-    verify(mailSender).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+    verify(eventPublisher).publishEvent(
+        org.mockito.ArgumentMatchers.any(VerificationEmailRequestedEvent.class)
+    );
   }
 
   @Test
   void expiredVerificationCannotActivateAccount() {
     CordelUser user = new CordelUser("reader@example.com", "encoded", "Reader");
-    user.setEmailVerified(false);
     UUID verificationId = UUID.randomUUID();
     EmailVerification verification = new EmailVerification(
         verificationId,
@@ -147,5 +156,20 @@ class UserRegistrationServiceTest {
     assertThatThrownBy(() -> registrationService.confirmVerification(verificationId, "token"))
         .isInstanceOf(InvalidEmailVerificationException.class);
     assertThat(user.isEmailVerified()).isFalse();
+  }
+
+  @Test
+  void registrationRejectsAnExistingEmailWithoutSendingAnotherVerification() {
+    RegistrationRequest request = new RegistrationRequest();
+    request.setName("Reader");
+    request.setEmail("Reader@Example.com");
+    request.setPassword("secure-password");
+    when(userRepository.findByUsernameIgnoreCase("reader@example.com"))
+        .thenReturn(Optional.of(new CordelUser("reader@example.com", "encoded")));
+
+    assertThatThrownBy(() -> registrationService.register(request))
+        .isInstanceOf(EmailAlreadyRegisteredException.class);
+    org.mockito.Mockito.verifyNoInteractions(eventPublisher);
+    org.mockito.Mockito.verifyNoInteractions(verificationRepository);
   }
 }

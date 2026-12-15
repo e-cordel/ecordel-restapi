@@ -15,7 +15,7 @@
  *
  */
 
-package br.com.itsmemario.ecordel.security;
+package br.com.itsmemario.ecordel.user;
 
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;

@@ -18,7 +18,14 @@
 package br.com.itsmemario.ecordel.security;
 
 import br.com.itsmemario.ecordel.AbstractIntegrationTest;
+import br.com.itsmemario.ecordel.email.ConfirmEmailVerificationRequest;
+import br.com.itsmemario.ecordel.email.EmailVerificationRepository;
 import br.com.itsmemario.ecordel.security.jwt.JwtTokenService;
+import br.com.itsmemario.ecordel.user.CordelUser;
+import br.com.itsmemario.ecordel.user.RegistrationRequest;
+import br.com.itsmemario.ecordel.user.UserRepository;
+
+import java.time.Duration;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,7 +41,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.jdbc.Sql;
 
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -74,6 +83,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         var test = "test";
         var pass = new BCryptPasswordEncoder().encode(test);
         var cordelUser = new CordelUser(test,pass);
+        cordelUser.setEmailVerified(true);
         repository.save(cordelUser);
 
         var url = apiUrl("/auth");
@@ -91,6 +101,14 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @Sql(
+            scripts = "classpath:db/data/add-users.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:db/data/clean-user-authorities.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void registrationRequiresEmailVerificationBeforeLoginAndGrantsOnlyCommonUser() {
         RegistrationRequest request = new RegistrationRequest();
         request.setName("New Reader");
@@ -112,7 +130,8 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
 
         org.mockito.ArgumentCaptor<SimpleMailMessage> mailCaptor =
                 org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(mailCaptor.capture());
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> verify(mailSender).send(mailCaptor.capture()));
         Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(mailCaptor.getValue().getText());
         assertThat(matcher.find()).isTrue();
         UUID verificationId = UUID.fromString(matcher.group(1));
@@ -158,7 +177,15 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void duplicateRegistrationReturnsGenericAcceptedAndResendsPendingVerification() {
+    @Sql(
+            scripts = "classpath:db/data/add-users.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:db/data/clean-user-authorities.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void duplicateRegistrationReturnsConflictWithoutResendingVerification() {
         RegistrationRequest request = new RegistrationRequest();
         request.setName("Reader");
         request.setEmail("reader@example.com");
@@ -168,9 +195,11 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         ResponseEntity<Void> duplicate = restTemplate.postForEntity(apiUrl("/users"), request, Void.class);
 
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(repository.findAll().stream()
                 .filter(user -> user.getUsername().equals("reader@example.com"))).hasSize(1);
-        verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> verify(mailSender).send(any(SimpleMailMessage.class)));
+        verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
     }
 }
