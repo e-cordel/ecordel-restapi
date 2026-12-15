@@ -17,6 +17,7 @@
 
 package br.com.itsmemario.ecordel.security;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -37,6 +38,7 @@ public class CordelAuthority implements GrantedAuthority{
 	@Id
 	@GeneratedValue(strategy= GenerationType.IDENTITY)
 	private Long id;
+	@Column(nullable = false, unique = true)
 	private String authority;
 	
 	CordelAuthority() {}

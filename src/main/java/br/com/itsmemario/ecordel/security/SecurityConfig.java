@@ -62,6 +62,9 @@ public class SecurityConfig {
               .requestMatchers(HttpMethod.PUT, "/authors/**").hasAnyAuthority(CordelAuthority.ADMIN)
               // public endpoints
               .requestMatchers(HttpMethod.POST, "/auth").permitAll()
+              .requestMatchers(HttpMethod.POST, "/users").permitAll()
+              .requestMatchers(HttpMethod.POST, "/email-verifications").permitAll()
+              .requestMatchers(HttpMethod.PUT, "/email-verifications/**").permitAll()
               // Allow actuator endpoints for health, metrics, prometheus, etc.
               .requestMatchers("/api/v1/actuator/**").permitAll()
               // All gets are public for now

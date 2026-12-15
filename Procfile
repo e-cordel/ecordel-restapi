@@ -1,1 +1,1 @@
-web: java -javaagent:/app/newrelic/newrelic.jar -jar target/server.jar
+web: java -Xms300m -Xmx500m -javaagent:/app/newrelic/newrelic.jar -jar target/server.jar

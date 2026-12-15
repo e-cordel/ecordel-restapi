@@ -56,6 +56,18 @@ spring:
     username: username
     password: password
 
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+
+  hikari:
+    maximum-pool-size: 5
+
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:dummy}
@@ -71,6 +83,11 @@ spring:
       ddl-auto: none
 
 server.port: ${PORT}
+
+registration:
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  verification-token-ttl: ${REGISTRATION_VERIFICATION_TOKEN_TTL:24h}
+  mail-from: ${REGISTRATION_MAIL_FROM:no-reply@ecordel.com.br}
 
 management:
   endpoints:
