@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.com.itsmemario.ecordel.email.EmailAlreadyRegisteredException;
 import br.com.itsmemario.ecordel.email.InvalidEmailVerificationException;
+import br.com.itsmemario.ecordel.email.InvalidPasswordResetException;
 
 @Slf4j
 @RestControllerAdvice
@@ -67,6 +68,13 @@ public class DefaultExceptionHandler {
   @ExceptionHandler(InvalidEmailVerificationException.class)
   public ResponseEntity<Void> handleInvalidEmailVerification(
       InvalidEmailVerificationException exception
+  ) {
+    return ResponseEntity.badRequest().build();
+  }
+
+  @ExceptionHandler(InvalidPasswordResetException.class)
+  public ResponseEntity<Void> handleInvalidPasswordReset(
+      InvalidPasswordResetException exception
   ) {
     return ResponseEntity.badRequest().build();
   }

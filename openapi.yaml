@@ -2,7 +2,7 @@ openapi: 3.0.0
 
 info:
   description: "Rest API to perform operations on e-cordels"
-  version: "1.1.0"
+  version: "1.3.0"
   title: "E-cordel API"
   contact:
     url: https://ecordel.com.br
@@ -74,6 +74,56 @@ paths:
           description: Email address confirmed
         400:
           description: Invalid, expired, or already used verification
+      tags:
+        - User
+  /password-resets:
+    post:
+      summary: Request a password reset link
+      operationId: requestPasswordReset
+      requestBody:
+        $ref: '#/components/requestBodies/passwordReset'
+      responses:
+        202:
+          description: Request accepted. The response does not disclose whether an account exists.
+        400:
+          description: Invalid email address
+      tags:
+        - User
+  /password-resets/{resetId}:
+    put:
+      summary: Confirm a password reset and set a new password
+      operationId: confirmPasswordReset
+      parameters:
+        - name: resetId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        $ref: '#/components/requestBodies/confirmPasswordReset'
+      responses:
+        204:
+          description: Password changed
+        400:
+          description: Invalid, expired, or already used reset; invalid password
+      tags:
+        - User
+  /me/password:
+    put:
+      summary: Change the authenticated user's password
+      operationId: changePassword
+      requestBody:
+        $ref: '#/components/requestBodies/changePassword'
+      responses:
+        204:
+          description: Password changed
+        400:
+          description: Wrong current password or invalid new password
+        403:
+          description: Not authenticated
+      security:
+        - bearerAuth: []
       tags:
         - User
   /authors:
@@ -393,6 +443,21 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ConfirmEmailVerificationRequest'
+    passwordReset:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasswordResetRequest'
+    confirmPasswordReset:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConfirmPasswordResetRequest'
+    changePassword:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ChangePasswordRequest'
     xilogravura:
       content:
         multipart/form-data:
@@ -579,6 +644,43 @@ components:
         token:
           type: string
           maxLength: 128
+    PasswordResetRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    ConfirmPasswordResetRequest:
+      type: object
+      required:
+        - token
+        - newPassword
+      properties:
+        token:
+          type: string
+          maxLength: 128
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
   securitySchemes:
     bearerAuth:
       type: http

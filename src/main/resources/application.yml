@@ -87,6 +87,7 @@ server.port: ${PORT}
 registration:
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
   verification-token-ttl: ${REGISTRATION_VERIFICATION_TOKEN_TTL:24h}
+  password-reset-token-ttl: ${REGISTRATION_PASSWORD_RESET_TOKEN_TTL:30m}
   mail-from: ${REGISTRATION_MAIL_FROM:no-reply@ecordel.com.br}
 
 management:
