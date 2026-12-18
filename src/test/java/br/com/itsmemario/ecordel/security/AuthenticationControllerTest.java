@@ -25,7 +25,10 @@ import br.com.itsmemario.ecordel.user.CordelUser;
 import br.com.itsmemario.ecordel.user.RegistrationRequest;
 import br.com.itsmemario.ecordel.user.UserRepository;
 
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import java.time.Duration;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,7 +41,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
@@ -49,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class AuthenticationControllerTest extends AbstractIntegrationTest {
 
@@ -70,6 +73,8 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
     @BeforeEach
     void resetMailSender() {
         clearInvocations(mailSender);
+        when(mailSender.createMimeMessage())
+                .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
     }
 
     @AfterEach
@@ -109,7 +114,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
             scripts = "classpath:db/data/clean-user-authorities.sql",
             executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
     )
-    void registrationRequiresEmailVerificationBeforeLoginAndGrantsOnlyCommonUser() {
+    void registrationRequiresEmailVerificationBeforeLoginAndGrantsOnlyCommonUser() throws Exception {
         RegistrationRequest request = new RegistrationRequest();
         request.setName("New Reader");
         request.setEmail("reader@example.com");
@@ -128,11 +133,11 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         assertThat(user.getAuthorityNames()).containsExactly(CordelAuthority.COMMON_USER);
         assertThat(login(user.getUsername(), request.getPassword())).isNull();
 
-        org.mockito.ArgumentCaptor<SimpleMailMessage> mailCaptor =
-                org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        org.mockito.ArgumentCaptor<MimeMessage> mailCaptor =
+                org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> verify(mailSender).send(mailCaptor.capture()));
-        Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(mailCaptor.getValue().getText());
+        Matcher matcher = VERIFICATION_LINK_PATTERN.matcher(mailCaptor.getValue().getContent().toString());
         assertThat(matcher.find()).isTrue();
         UUID verificationId = UUID.fromString(matcher.group(1));
         String token = matcher.group(2);
@@ -199,7 +204,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
         assertThat(repository.findAll().stream()
                 .filter(user -> user.getUsername().equals("reader@example.com"))).hasSize(1);
         await().atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> verify(mailSender).send(any(SimpleMailMessage.class)));
-        verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
+                .untilAsserted(() -> verify(mailSender).send(any(MimeMessage.class)));
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
     }
 }
