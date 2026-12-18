@@ -2,6 +2,7 @@ package br.com.itsmemario.ecordel.email;
 
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
+
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -12,19 +13,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import br.com.itsmemario.ecordel.user.UserRegistrationService;
-
 @RestController
 @RequestMapping("/email-verifications")
 @RequiredArgsConstructor
 public class EmailVerificationController {
 
-  private final UserRegistrationService registrationService;
+  private final EmailVerificationService emailVerificationService;
 
   @RateLimiter(name = "default")
   @PostMapping
   public ResponseEntity<Void> resend(@Valid @RequestBody EmailVerificationRequest request) {
-    registrationService.resendVerification(request.getEmail());
+    emailVerificationService.resendVerification(request.getEmail());
     return ResponseEntity.accepted().build();
   }
 
@@ -34,7 +33,7 @@ public class EmailVerificationController {
       @PathVariable UUID verificationId,
       @Valid @RequestBody ConfirmEmailVerificationRequest request
   ) {
-    registrationService.confirmVerification(verificationId, request.getToken());
+    emailVerificationService.confirmVerification(verificationId, request.getToken());
     return ResponseEntity.noContent().build();
   }
 }

@@ -1,6 +1,6 @@
 package br.com.itsmemario.ecordel.email;
 
-import org.springframework.mail.SimpleMailMessage;
+import br.com.itsmemario.ecordel.user.CordelUser;
 
-public record VerificationEmailRequestedEvent(SimpleMailMessage message) {
+public record VerificationEmailRequestedEvent(CordelUser user, String verificationLink) {
 }

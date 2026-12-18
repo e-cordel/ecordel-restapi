@@ -16,10 +16,12 @@ Spring Boot REST API that serves cordel and frontend data for web and mobile cli
 ## Deployment
 - Production deployment target: Heroku.
 - Ensure environment variables and profile-specific settings match Heroku runtime expectations.
+- New Relic agent artifacts are handled in build packaging.
 
 ## Logical Design
-- Whenver possible related classes should be in the same java package
-- Package by feature/domain is preferred
+- Whenever possible related classes should be in the same java package.
+- Package by feature/domain is preferred.
+- If a new package should be crated, ask the user if it agrees and suggest a name.
 
 ## Key Commands
 - Build: `mvn clean package`
@@ -49,4 +51,28 @@ Spring Boot REST API that serves cordel and frontend data for web and mobile cli
 ## Quality and Security
 - Checkstyle uses Google Java Style.
 - Dependency checks run in Maven verify phase.
-- New Relic agent artifacts are handled in build packaging.
+- If there is duplicated code, eliminate it and reuse.
+- If there is a simpler way to do something or the code could be written with fewer lines, rewrite it.
+
+## New files
+
+Everytime you craete a new file consider that all Java files created in this repo SHOULD have a license notice at the begining.
+Here is an example of it.
+```java
+/*
+ * Copyright <CURRENT-YEAR> Projeto e-cordel (http://ecordel.com.br)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *  http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+```

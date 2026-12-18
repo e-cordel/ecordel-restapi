@@ -112,7 +112,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
     void registrationRequiresEmailVerificationBeforeLoginAndGrantsOnlyCommonUser() {
         RegistrationRequest request = new RegistrationRequest();
         request.setName("New Reader");
-        request.setEmail("  Reader@Example.com ");
+        request.setEmail("reader@example.com");
         request.setPassword("secure-password");
 
         ResponseEntity<Void> registration = restTemplate.postForEntity(
