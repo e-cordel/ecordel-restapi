@@ -104,6 +104,10 @@ public class CordelUser implements UserDetails {
 		this.emailVerified = emailVerified;
 	}
 
+	public void updatePassword(String encodedPassword) {
+		this.password = encodedPassword;
+	}
+
 	public String getName() {
 		return name;
 	}

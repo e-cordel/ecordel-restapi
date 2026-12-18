@@ -77,7 +77,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
     Optional<CordelUser> userFromToken = authenticationService.getUserFromToken(token);
     if (userFromToken.isPresent()) {
       CordelUser user = userFromToken.get();
-      tokenAuthLogger.info("authorizing {}", user.getUsername());
+      tokenAuthLogger.info("authorizing user id {}", user.getId());
       UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
       SecurityContextHolder.getContext().setAuthentication(authentication);
     }

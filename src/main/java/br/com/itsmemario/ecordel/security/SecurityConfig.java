@@ -65,6 +65,9 @@ public class SecurityConfig {
               .requestMatchers(HttpMethod.POST, "/users").permitAll()
               .requestMatchers(HttpMethod.POST, "/email-verifications").permitAll()
               .requestMatchers(HttpMethod.PUT, "/email-verifications/**").permitAll()
+              .requestMatchers(HttpMethod.POST, "/password-resets").permitAll()
+              .requestMatchers(HttpMethod.PUT, "/password-resets/**").permitAll()
+              .requestMatchers(HttpMethod.PUT, "/me/password").authenticated()
               // Allow actuator endpoints for health, metrics, prometheus, etc.
               .requestMatchers("/api/v1/actuator/**").permitAll()
               // All gets are public for now
