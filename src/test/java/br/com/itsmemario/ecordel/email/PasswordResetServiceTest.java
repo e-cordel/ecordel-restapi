@@ -18,8 +18,12 @@ package br.com.itsmemario.ecordel.email;
 
 import br.com.itsmemario.ecordel.security.VerificationTokenUtil;
 import br.com.itsmemario.ecordel.user.CordelUser;
+import br.com.itsmemario.ecordel.user.InvalidUserVerificationException;
 import br.com.itsmemario.ecordel.user.PasswordService;
 import br.com.itsmemario.ecordel.user.UserRepository;
+import br.com.itsmemario.ecordel.user.UserVerification;
+import br.com.itsmemario.ecordel.user.UserVerificationService;
+import br.com.itsmemario.ecordel.user.UserVerificationType;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -44,6 +48,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,12 +59,13 @@ class PasswordResetServiceTest {
 
   private static final Pattern RESET_LINK_PATTERN =
       Pattern.compile("resetId=([0-9a-f-]+)&token=([A-Za-z0-9_-]+)");
+  private static final Duration TTL = Duration.ofMinutes(30);
 
   @Mock
   private UserRepository userRepository;
 
   @Mock
-  private PasswordResetRepository resetRepository;
+  private UserVerificationService userVerificationService;
 
   @Mock
   private PasswordService passwordService;
@@ -79,11 +86,7 @@ class PasswordResetServiceTest {
   @BeforeEach
   void configureService() {
     ReflectionTestUtils.setField(passwordResetService, "frontendUrl", "https://ecordel.test");
-    ReflectionTestUtils.setField(
-        passwordResetService,
-        "resetTokenTtl",
-        Duration.ofMinutes(30)
-    );
+    ReflectionTestUtils.setField(passwordResetService, "resetTokenTtl", TTL);
   }
 
   @BeforeEach
@@ -106,32 +109,35 @@ class PasswordResetServiceTest {
     return user;
   }
 
+  private UserVerification resetRow(CordelUser user, String token) {
+    return new UserVerification(
+        UUID.randomUUID(), user, UserVerificationType.PASSWORD_RESET,
+        VerificationTokenUtil.hashToken(token), Instant.now().plusSeconds(60));
+  }
+
   @Test
-  void requestResetPersistsOnlyTokenHashAndPublishesResetLink() {
+  void requestResetIssuesTokenAndPublishesResetLink() {
     CordelUser user = verifiedUser();
+    String token = "raw-token";
+    UserVerificationService.IssuedVerification issued = new UserVerificationService.IssuedVerification(
+        resetRow(user, token), token);
     when(userRepository.findByUsernameIgnoreCase("reader@example.com"))
         .thenReturn(Optional.of(user));
-    when(resetRepository.findByUserId(user.getId())).thenReturn(Optional.empty());
+    when(userVerificationService.issue(user, UserVerificationType.PASSWORD_RESET, TTL))
+        .thenReturn(issued);
 
     passwordResetService.requestReset(" Reader@Example.com ");
 
-    ArgumentCaptor<PasswordReset> resetCaptor = ArgumentCaptor.forClass(PasswordReset.class);
-    verify(resetRepository).saveAndFlush(resetCaptor.capture());
-    PasswordReset reset = resetCaptor.getValue();
+    verify(userVerificationService).issue(user, UserVerificationType.PASSWORD_RESET, TTL);
     ArgumentCaptor<PasswordResetRequestedEvent> eventCaptor =
         ArgumentCaptor.forClass(PasswordResetRequestedEvent.class);
     verify(eventPublisher).publishEvent(eventCaptor.capture());
     PasswordResetRequestedEvent event = eventCaptor.getValue();
-
+    assertThat(event.user()).isSameAs(user);
     Matcher matcher = RESET_LINK_PATTERN.matcher(event.resetLink());
     assertThat(matcher.find()).isTrue();
-    UUID resetId = UUID.fromString(matcher.group(1));
-    String token = matcher.group(2);
-    assertThat(event.user()).isSameAs(user);
-    assertThat(reset.getId()).isEqualTo(resetId);
-    assertThat(reset.getTokenHash()).isNotEqualTo(token);
-    assertThat(reset.getTokenHash()).hasSize(64);
-    assertThat(reset.getExpiresAt()).isAfter(Instant.now().plus(Duration.ofMinutes(29)));
+    assertThat(matcher.group(1)).isEqualTo(issued.verification().getId().toString());
+    assertThat(matcher.group(2)).isEqualTo(token);
     assertThat(logAppender.list)
         .anySatisfy(logEvent -> {
           String message = logEvent.getFormattedMessage();
@@ -147,7 +153,7 @@ class PasswordResetServiceTest {
 
     passwordResetService.requestReset("Ghost@Example.com");
 
-    verifyNoInteractions(resetRepository, eventPublisher);
+    verifyNoInteractions(userVerificationService, passwordService, eventPublisher);
     assertThat(logAppender.list)
         .anySatisfy(event -> {
           String message = event.getFormattedMessage();
@@ -165,7 +171,7 @@ class PasswordResetServiceTest {
 
     passwordResetService.requestReset("reader@example.com");
 
-    verifyNoInteractions(resetRepository, eventPublisher);
+    verifyNoInteractions(userVerificationService, eventPublisher);
   }
 
   @Test
@@ -177,70 +183,58 @@ class PasswordResetServiceTest {
 
     passwordResetService.requestReset("reader@example.com");
 
-    verifyNoInteractions(resetRepository, eventPublisher);
+    verifyNoInteractions(userVerificationService, eventPublisher);
   }
 
   @Test
-  void repeatRequestRenewsSingleRowAndRepublishes() {
+  void repeatRequestIssuesAndPublishesAgain() {
     CordelUser user = verifiedUser();
-    PasswordReset existing = new PasswordReset(
-        UUID.randomUUID(),
-        user,
-        "old-token-hash",
-        Instant.now().plusSeconds(10)
-    );
     when(userRepository.findByUsernameIgnoreCase("reader@example.com"))
         .thenReturn(Optional.of(user));
-    when(resetRepository.findByUserId(user.getId())).thenReturn(Optional.of(existing));
+    when(userVerificationService.issue(user, UserVerificationType.PASSWORD_RESET, TTL))
+        .thenReturn(new UserVerificationService.IssuedVerification(
+            resetRow(user, "token-1"), "token-1"))
+        .thenReturn(new UserVerificationService.IssuedVerification(
+            resetRow(user, "token-2"), "token-2"));
 
     passwordResetService.requestReset("reader@example.com");
+    passwordResetService.requestReset("reader@example.com");
 
-    assertThat(existing.getTokenHash()).isNotEqualTo("old-token-hash");
-    assertThat(existing.getTokenHash()).hasSize(64);
-    assertThat(existing.getExpiresAt()).isAfter(Instant.now().plus(Duration.ofMinutes(29)));
-    assertThat(existing.isConsumed()).isFalse();
-    verify(resetRepository).saveAndFlush(existing);
-    verify(eventPublisher).publishEvent(
-        org.mockito.ArgumentMatchers.any(PasswordResetRequestedEvent.class)
-    );
+    verify(userVerificationService, times(2))
+        .issue(user, UserVerificationType.PASSWORD_RESET, TTL);
+    verify(eventPublisher, times(2)).publishEvent(any(PasswordResetRequestedEvent.class));
   }
 
   @Test
   void validTokenChangesPasswordAndCannotBeReused() {
     CordelUser user = verifiedUser();
     UUID resetId = UUID.randomUUID();
-    String token = "valid-token";
-    PasswordReset reset = new PasswordReset(
-        resetId,
-        user,
-        VerificationTokenUtil.hashToken(token),
-        Instant.now().plusSeconds(60)
-    );
-    when(resetRepository.findById(resetId)).thenReturn(Optional.of(reset));
+    UserVerification reset = resetRow(user, "valid-token");
+    when(userVerificationService.requireValid(
+        resetId, UserVerificationType.PASSWORD_RESET, "valid-token"))
+        .thenReturn(reset)
+        .thenThrow(new InvalidUserVerificationException());
 
-    passwordResetService.resetPassword(resetId, token, "new-password");
+    passwordResetService.resetPassword(resetId, "valid-token", "new-password");
 
     verify(passwordService).applyNewPassword(user, "new-password");
     assertThat(reset.isConsumed()).isTrue();
-    assertThatThrownBy(() -> passwordResetService.resetPassword(resetId, token, "new-password"))
-        .isInstanceOf(InvalidPasswordResetException.class);
-    verify(passwordService, org.mockito.Mockito.times(1)).applyNewPassword(user, "new-password");
+    assertThatThrownBy(
+        () -> passwordResetService.resetPassword(resetId, "valid-token", "new-password"))
+        .isInstanceOf(InvalidUserVerificationException.class);
+    verify(passwordService, times(1)).applyNewPassword(user, "new-password");
   }
 
   @Test
   void expiredTokenIsRejected() {
     CordelUser user = verifiedUser();
     UUID resetId = UUID.randomUUID();
-    PasswordReset reset = new PasswordReset(
-        resetId,
-        user,
-        VerificationTokenUtil.hashToken("token"),
-        Instant.now().minusSeconds(1)
-    );
-    when(resetRepository.findById(resetId)).thenReturn(Optional.of(reset));
+    when(userVerificationService.requireValid(
+        resetId, UserVerificationType.PASSWORD_RESET, "token"))
+        .thenThrow(new InvalidUserVerificationException());
 
     assertThatThrownBy(() -> passwordResetService.resetPassword(resetId, "token", "new-password"))
-        .isInstanceOf(InvalidPasswordResetException.class);
+        .isInstanceOf(InvalidUserVerificationException.class);
     verifyNoInteractions(passwordService);
   }
 
@@ -248,41 +242,32 @@ class PasswordResetServiceTest {
   void wrongTokenIsRejected() {
     CordelUser user = verifiedUser();
     UUID resetId = UUID.randomUUID();
-    PasswordReset reset = new PasswordReset(
-        resetId,
-        user,
-        VerificationTokenUtil.hashToken("token"),
-        Instant.now().plusSeconds(60)
-    );
-    when(resetRepository.findById(resetId)).thenReturn(Optional.of(reset));
+    when(userVerificationService.requireValid(
+        resetId, UserVerificationType.PASSWORD_RESET, "other-token"))
+        .thenThrow(new InvalidUserVerificationException());
 
     assertThatThrownBy(
         () -> passwordResetService.resetPassword(resetId, "other-token", "new-password")
-    ).isInstanceOf(InvalidPasswordResetException.class);
+    ).isInstanceOf(InvalidUserVerificationException.class);
     verifyNoInteractions(passwordService);
-    assertThat(reset.isConsumed()).isFalse();
   }
 
   @Test
   void resetPasswordLogsUserIdWithoutTokensOrAddress() {
     CordelUser user = verifiedUser();
     UUID resetId = UUID.randomUUID();
-    String token = "valid-token";
-    PasswordReset reset = new PasswordReset(
-        resetId,
-        user,
-        VerificationTokenUtil.hashToken(token),
-        Instant.now().plusSeconds(60)
-    );
-    when(resetRepository.findById(resetId)).thenReturn(Optional.of(reset));
+    UserVerification reset = resetRow(user, "valid-token");
+    when(userVerificationService.requireValid(
+        resetId, UserVerificationType.PASSWORD_RESET, "valid-token"))
+        .thenReturn(reset);
 
-    passwordResetService.resetPassword(resetId, token, "new-password");
+    passwordResetService.resetPassword(resetId, "valid-token", "new-password");
 
     assertThat(logAppender.list)
         .anySatisfy(event -> {
           String message = event.getFormattedMessage();
           assertThat(message).contains("user id 42");
-          assertThat(message).doesNotContain(token);
+          assertThat(message).doesNotContain("valid-token");
           assertThat(message).doesNotContain("@");
         });
   }

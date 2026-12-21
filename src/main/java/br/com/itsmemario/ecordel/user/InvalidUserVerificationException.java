@@ -14,11 +14,11 @@
  * limitations under the License.
  *
  */
-package br.com.itsmemario.ecordel.email;
+package br.com.itsmemario.ecordel.user;
 
-public class InvalidPasswordResetException extends RuntimeException {
+public class InvalidUserVerificationException extends RuntimeException {
 
-  public InvalidPasswordResetException() {
-    super("Invalid or expired password reset");
+  public InvalidUserVerificationException() {
+    super("Invalid or expired user verification");
   }
 }

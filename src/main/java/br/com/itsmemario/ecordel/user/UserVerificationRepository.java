@@ -14,14 +14,16 @@
  * limitations under the License.
  *
  */
-package br.com.itsmemario.ecordel.email;
+package br.com.itsmemario.ecordel.user;
 
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface PasswordResetRepository extends JpaRepository<PasswordReset, UUID> {
+public interface UserVerificationRepository extends JpaRepository<UserVerification, UUID> {
 
-  Optional<PasswordReset> findByUserId(Long userId);
+  Optional<UserVerification> findByUserIdAndType(Long userId, UserVerificationType type);
+
+  Optional<UserVerification> findByIdAndType(UUID id, UserVerificationType type);
 
 }

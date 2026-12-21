@@ -1,7 +1,25 @@
-package br.com.itsmemario.ecordel.email;
+/*
+ * Copyright 2026 Projeto e-cordel (http://ecordel.com.br)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *  http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package br.com.itsmemario.ecordel.user;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,14 +27,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
-
-import br.com.itsmemario.ecordel.user.CordelUser;
 import lombok.Getter;
 
 @Entity
-@Table(name = "email_verification")
+@Table(name = "user_verification")
 @Getter
-public class EmailVerification {
+public class UserVerification {
 
   @Id
   private UUID id;
@@ -24,6 +40,10 @@ public class EmailVerification {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id", nullable = false)
   private CordelUser user;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 32)
+  private UserVerificationType type;
 
   @Column(name = "token_hash", nullable = false, unique = true, length = 64)
   private String tokenHash;
@@ -34,12 +54,14 @@ public class EmailVerification {
   @Column(name = "consumed_at")
   private Instant consumedAt;
 
-  protected EmailVerification() {
+  protected UserVerification() {
   }
 
-  public EmailVerification(UUID id, CordelUser user, String tokenHash, Instant expiresAt) {
+  public UserVerification(UUID id, CordelUser user, UserVerificationType type,
+      String tokenHash, Instant expiresAt) {
     this.id = id;
     this.user = user;
+    this.type = type;
     this.tokenHash = tokenHash;
     this.expiresAt = expiresAt;
   }

@@ -19,11 +19,11 @@ package br.com.itsmemario.ecordel.security;
 
 import br.com.itsmemario.ecordel.AbstractIntegrationTest;
 import br.com.itsmemario.ecordel.email.ConfirmEmailVerificationRequest;
-import br.com.itsmemario.ecordel.email.EmailVerificationRepository;
 import br.com.itsmemario.ecordel.security.jwt.JwtTokenService;
 import br.com.itsmemario.ecordel.user.CordelUser;
 import br.com.itsmemario.ecordel.user.RegistrationRequest;
 import br.com.itsmemario.ecordel.user.UserRepository;
+import br.com.itsmemario.ecordel.user.UserVerificationRepository;
 
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
@@ -62,7 +62,7 @@ class AuthenticationControllerTest extends AbstractIntegrationTest {
     UserRepository repository;
 
     @Autowired
-    EmailVerificationRepository verificationRepository;
+    UserVerificationRepository verificationRepository;
 
     @Autowired
     JwtTokenService tokenService;
