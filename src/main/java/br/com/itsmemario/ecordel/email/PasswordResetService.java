@@ -16,10 +16,12 @@
  */
 package br.com.itsmemario.ecordel.email;
 
-import br.com.itsmemario.ecordel.security.VerificationTokenUtil;
 import br.com.itsmemario.ecordel.user.CordelUser;
 import br.com.itsmemario.ecordel.user.PasswordService;
 import br.com.itsmemario.ecordel.user.UserRepository;
+import br.com.itsmemario.ecordel.user.UserVerification;
+import br.com.itsmemario.ecordel.user.UserVerificationService;
+import br.com.itsmemario.ecordel.user.UserVerificationType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -37,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PasswordResetService {
 
   private final UserRepository userRepository;
-  private final PasswordResetRepository resetRepository;
+  private final UserVerificationService userVerificationService;
   private final EmailVerificationService emailVerificationService;
   private final PasswordService passwordService;
   private final ApplicationEventPublisher eventPublisher;
@@ -61,32 +63,18 @@ public class PasswordResetService {
   }
 
   private void issueResetToken(CordelUser user) {
-    String token = VerificationTokenUtil.createToken();
-    String tokenHash = VerificationTokenUtil.hashToken(token);
-    Instant expiresAt = Instant.now().plus(resetTokenTtl);
-    PasswordReset reset = resetRepository.findByUserId(user.getId())
-        .map(existing -> {
-          existing.renew(tokenHash, expiresAt);
-          return existing;
-        })
-        .orElseGet(() -> new PasswordReset(UUID.randomUUID(), user, tokenHash, expiresAt));
-    resetRepository.saveAndFlush(reset);
+    UserVerificationService.IssuedVerification issued = userVerificationService.issue(
+        user, UserVerificationType.PASSWORD_RESET, resetTokenTtl);
     eventPublisher.publishEvent(new PasswordResetRequestedEvent(
         user,
-        buildResetLink(reset.getId(), token)
+        buildResetLink(issued.verification().getId(), issued.token())
     ));
   }
 
   @Transactional
   public void resetPassword(UUID resetId, String token, String newPassword) {
-    PasswordReset reset = resetRepository.findById(resetId)
-        .orElseThrow(InvalidPasswordResetException::new);
-    String submittedTokenHash = VerificationTokenUtil.hashToken(token);
-    if (reset.isConsumed()
-        || reset.isExpired(Instant.now())
-        || !VerificationTokenUtil.isEqual(reset.getTokenHash(), submittedTokenHash)) {
-      throw new InvalidPasswordResetException();
-    }
+    UserVerification reset = userVerificationService.requireValid(
+        resetId, UserVerificationType.PASSWORD_RESET, token);
     passwordService.applyNewPassword(reset.getUser(), newPassword);
     reset.consume(Instant.now());
     log.info("Password changed via recovery link for user id {}", reset.getUser().getId());

@@ -16,9 +16,11 @@
  */
 package br.com.itsmemario.ecordel.email;
 
-import br.com.itsmemario.ecordel.security.VerificationTokenUtil;
 import br.com.itsmemario.ecordel.user.CordelUser;
 import br.com.itsmemario.ecordel.user.UserRepository;
+import br.com.itsmemario.ecordel.user.UserVerification;
+import br.com.itsmemario.ecordel.user.UserVerificationService;
+import br.com.itsmemario.ecordel.user.UserVerificationType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -34,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmailVerificationService {
 
   private final UserRepository userRepository;
-  private final EmailVerificationRepository verificationRepository;
+  private final UserVerificationService userVerificationService;
   private final ApplicationEventPublisher eventPublisher;
 
   @Value("${registration.frontend-url}")
@@ -45,19 +47,11 @@ public class EmailVerificationService {
 
   @Transactional
   public void issueVerification(CordelUser user) {
-    String token = VerificationTokenUtil.createToken();
-    String tokenHash = VerificationTokenUtil.hashToken(token);
-    Instant expiresAt = Instant.now().plus(verificationTokenTtl);
-    EmailVerification verification = verificationRepository.findByUserId(user.getId())
-        .map(existing -> {
-          existing.renew(tokenHash, expiresAt);
-          return existing;
-        })
-        .orElseGet(() -> new EmailVerification(UUID.randomUUID(), user, tokenHash, expiresAt));
-    verificationRepository.saveAndFlush(verification);
+    UserVerificationService.IssuedVerification issued = userVerificationService.issue(
+        user, UserVerificationType.EMAIL_VERIFICATION, verificationTokenTtl);
     eventPublisher.publishEvent(new VerificationEmailRequestedEvent(
         user,
-        buildVerificationLink(verification.getId(), token)
+        buildVerificationLink(issued.verification().getId(), issued.token())
     ));
   }
 
@@ -70,15 +64,8 @@ public class EmailVerificationService {
 
   @Transactional
   public void confirmVerification(UUID verificationId, String token) {
-    EmailVerification verification = verificationRepository.findById(verificationId)
-        .orElseThrow(InvalidEmailVerificationException::new);
-    String submittedTokenHash = VerificationTokenUtil.hashToken(token);
-    if (verification.isConsumed()
-        || verification.isExpired(Instant.now())
-        || !VerificationTokenUtil.isEqual(verification.getTokenHash(), submittedTokenHash)) {
-      throw new InvalidEmailVerificationException();
-    }
-
+    UserVerification verification = userVerificationService.requireValid(
+        verificationId, UserVerificationType.EMAIL_VERIFICATION, token);
     verification.getUser().setEmailVerified(true);
     verification.consume(Instant.now());
   }

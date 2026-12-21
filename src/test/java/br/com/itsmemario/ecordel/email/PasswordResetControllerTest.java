@@ -20,6 +20,8 @@ import br.com.itsmemario.ecordel.AbstractIntegrationTest;
 import br.com.itsmemario.ecordel.security.TokenDto;
 import br.com.itsmemario.ecordel.user.CordelUser;
 import br.com.itsmemario.ecordel.user.UserRepository;
+import br.com.itsmemario.ecordel.user.UserVerificationRepository;
+import br.com.itsmemario.ecordel.user.UserVerificationType;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Duration;
@@ -58,7 +60,7 @@ class PasswordResetControllerTest extends AbstractIntegrationTest {
     UserRepository repository;
 
     @Autowired
-    PasswordResetRepository passwordResetRepository;
+    UserVerificationRepository userVerificationRepository;
 
     @MockitoBean
     org.springframework.mail.javamail.JavaMailSender mailSender;
@@ -72,7 +74,7 @@ class PasswordResetControllerTest extends AbstractIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        passwordResetRepository.deleteAll();
+        userVerificationRepository.deleteAll();
         repository.deleteAll();
     }
 
@@ -223,7 +225,9 @@ class PasswordResetControllerTest extends AbstractIntegrationTest {
         );
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(passwordResetRepository.findByUserId(user.getId()).orElseThrow().isConsumed())
+        assertThat(userVerificationRepository
+                .findByUserIdAndType(user.getId(), UserVerificationType.PASSWORD_RESET)
+                .orElseThrow().isConsumed())
                 .isFalse();
         assertThat(login("reader@example.com", OLD_PASSWORD)).isNotNull();
     }
