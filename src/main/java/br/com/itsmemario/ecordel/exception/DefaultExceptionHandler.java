@@ -61,6 +61,7 @@ public class DefaultExceptionHandler {
   public ResponseEntity<Void> handleEmailAlreadyRegistered(
       EmailAlreadyRegisteredException exception
   ) {
+    log.error(exception.getMessage());
     return ResponseEntity.status(HttpStatus.CONFLICT).build();
   }
 
@@ -68,6 +69,7 @@ public class DefaultExceptionHandler {
   public ResponseEntity<Void> handleInvalidUserVerification(
       InvalidUserVerificationException exception
   ) {
+    log.error(exception.getMessage());
     return ResponseEntity.badRequest().build();
   }
 
