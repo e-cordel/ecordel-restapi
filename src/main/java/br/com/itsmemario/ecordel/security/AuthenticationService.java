@@ -44,6 +44,7 @@ public class AuthenticationService implements UserDetailsService {
 
   public static final String BEARER = "Bearer";
   public static final String ROLES = "roles";
+  public static final String NAME = "name";
   private static final String ISSUER = "e-cordel";
 
   private final Logger logger = LoggerFactory.getLogger(this.getClass());
@@ -69,6 +70,7 @@ public class AuthenticationService implements UserDetailsService {
             .issuer(ISSUER)
             .subject(principal.getId().toString())
             .claim(ROLES, principal.getAuthorityNames())
+            .claim(NAME, principal.getName())
             .issuedAt(new Date())
             .expiration(expiration)
             .signWith(decodeSecretKey())
